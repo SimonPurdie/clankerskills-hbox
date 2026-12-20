@@ -12,7 +12,8 @@
     "clankerskills-app": {
       "type": "process",
       "label": "Clankerskills",
-      "command": ["npm", "run", "start"],
+      "appId": "clankerskills",
+      "command": ["node", "dist/server/index.js"],
       "readyUrl": "http://127.0.0.1:43127/health",
       "openUrl": "http://127.0.0.1:43127",
       "singleInstance": true

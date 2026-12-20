@@ -1,4 +1,5 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { AppService } from './service';
@@ -36,7 +37,19 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     }
   });
 
-  app.get('/health', async () => ({ application: 'clankerskills', ready: true }));
+  const instance = process.env.HBOX_INSTANCE_ID ?? randomUUID();
+  app.get('/health', async (_request, reply) => {
+    reply.header('HBOX-App-Id', 'clankerskills').header('HBOX-Instance-Id', instance);
+    return { application: 'clankerskills', ready: true };
+  });
+  app.post('/health', async (request, reply) => {
+    const headers = request.headers;
+    if (headers.origin !== undefined || headers['hbox-action'] !== 'stop' ||
+        headers['hbox-app-id'] !== 'clankerskills' || headers['hbox-instance-id'] !== instance) {
+      return reply.code(403).send({ error: 'Invalid HBOX stop request.' });
+    }
+    return requestShutdown(reply);
+  });
   app.get('/api/state', async () => options.service.getState());
   app.post<{ Body: { selectedEntryIds?: unknown } }>('/api/sync', async (request, reply) => {
     if (!Array.isArray(request.body?.selectedEntryIds) || !request.body.selectedEntryIds.every((id) => typeof id === 'string')) {
@@ -68,11 +81,13 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
       return reply.code(statusCode).send({ error: (error as Error).message });
     }
   });
-  app.post('/api/shutdown', async (_request, reply) => {
+  app.post('/api/shutdown', async (_request, reply) => requestShutdown(reply));
+
+  async function requestShutdown(reply: FastifyReply) {
     if (options.service.isSyncing()) return reply.code(409).send({ error: 'Close is blocked while syncing.' });
     await reply.code(202).send({ accepted: true });
     setTimeout(options.onShutdown, 25);
-  });
+  }
 
   const clientRoot = path.resolve(options.projectRoot, 'dist', 'client');
   const contentTypes: Record<string, string> = {

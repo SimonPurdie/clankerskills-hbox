@@ -28,6 +28,15 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGBREAK'] as const) process.on(sign
 
 try {
   await app.listen({ host: '127.0.0.1', port });
+  const { HBOX_READY_URL: url, HBOX_READY_TOKEN: token } = process.env;
+  if (url && token) {
+    void fetch(url, {
+      method: "POST",
+      headers: { Origin: new URL(url).origin, Authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(1000)
+    }).catch(() => {});
+  }
 } catch (error) {
   app.log.error(error);
   process.exitCode = 1;

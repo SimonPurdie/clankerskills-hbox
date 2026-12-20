@@ -27,7 +27,7 @@ npm.cmd test
 npm.cmd run build
 ```
 
-HBOX starts the production server with `npm run start` and opens <http://127.0.0.1:43127> after the health endpoint is ready.
+HBOX starts the production server with `node dist/server/index.js` or attaches to an independently started instance and opens <http://127.0.0.1:43127> after the health endpoint is ready.
 
 ## Development
 
