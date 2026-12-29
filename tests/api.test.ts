@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/server/app';
 import type { AppService } from '../src/server/service';
@@ -12,8 +10,6 @@ afterEach(async () => {
 
 describe('local API security', () => {
   it('requires the expected origin and CSRF token for mutations', async () => {
-    await mkdir(path.join(process.cwd(), 'dist', 'client'), { recursive: true });
-    await writeFile(path.join(process.cwd(), 'dist', 'client', 'index.html'), '<html></html>');
     const service = {
       isSyncing: () => false,
       sync: vi.fn(),

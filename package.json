@@ -11,7 +11,7 @@
     "dev:server": "tsx watch src/server/index.ts",
     "build": "npm run build:client && npm run build:server",
     "build:client": "vite build",
-    "build:server": "tsup src/server/index.ts --format esm --platform node --target node24 --sourcemap --clean --out-dir dist/server && node scripts/copy-server-assets.mjs",
+    "build:server": "tsup src/server/index.ts src/server/cli.ts --format esm --platform node --target node24 --sourcemap --clean --out-dir dist/server && node scripts/copy-server-assets.mjs",
     "start": "node dist/server/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

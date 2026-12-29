@@ -29,6 +29,17 @@ npm.cmd run build
 
 HBOX starts the production server with `node dist/server/index.js` or attaches to an independently started instance and opens <http://127.0.0.1:43127> after the health endpoint is ready.
 
+## Agent CLI
+
+Agents can sync without the app being open:
+
+```powershell
+node dist/server/cli.js status
+node dist/server/cli.js sync --activate new-skill --deactivate old-skill
+```
+
+Run it with `--help` for all options. `sync` keeps the saved selection and refuses to run when an active folder holds content that matches neither the repository nor the fingerprints recorded by the last sync. The app does not make this check. The app and CLI share a named-pipe lock, so their syncs run one at a time. The `skill-environment` Skill in the authoritative repository tells agents how to use the CLI.
+
 ## Development
 
 The frontend and backend can be run separately:

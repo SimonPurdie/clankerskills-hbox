@@ -91,6 +91,7 @@ export function App() {
   const hasLoaded = useRef(false);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
+  const baselineRef = useRef<string[]>([]);
 
   const refresh = useCallback(async (initial = false) => {
     try {
@@ -102,7 +103,10 @@ export function App() {
       setError(next.recoveryError);
       if (next.warning) setNotice(next.warning);
       const validIds = new Set(next.entries.map((entry) => entry.id));
-      if (initial || !hasLoaded.current) {
+      // Follow syncs made elsewhere unless the user has pending checkbox changes.
+      const untouched = sameStringSet(selectedRef.current, baselineRef.current);
+      baselineRef.current = next.baselineSelection;
+      if (initial || !hasLoaded.current || untouched) {
         setSelected(new Set(next.initialSelection));
         hasLoaded.current = true;
       } else {
@@ -192,6 +196,7 @@ export function App() {
     try {
       const response = await post('/api/sync', { selectedEntryIds: snapshot });
       const result = (await response.json()) as SyncResponse;
+      baselineRef.current = result.selectedEntries;
       setState((current) => current ? {
         ...current,
         baselineSelection: result.selectedEntries,

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { resolveSelection } from '../shared/selection';
 import type { CatalogEntry, ResolvedSkill, SelectorConfig } from '../shared/types';
 import { JOURNAL_FILENAME, isSelectorConfig, writeJsonAtomic, writeSelectorConfig } from './config';
+import { fingerprintChildren } from './fingerprint';
 import type { PlatformServices, WslTarget } from './platform';
 import { WindowsTargetDriver, WslTargetDriver, type SyncTargetDriver } from './targets';
 
@@ -41,6 +42,7 @@ export interface SyncEngineOptions {
   projectRoot: string;
 }
 
+/** Callers must hold the sync lock (see lock.ts) around recover and sync. */
 export class SyncEngine {
   private readonly journalPath: string;
   private readonly helperPath: string;
@@ -104,6 +106,8 @@ export class SyncEngine {
       throw new Error(`Selected skills have conflicting destination names: ${names}`);
     }
 
+    // Another process may have been interrupted since this one started.
+    const recoveryWarnings = await this.recover();
     const syncId = crypto.randomUUID();
     const wsl = await this.options.platform.detectWsl();
     const drivers = this.drivers(syncId, wsl);
@@ -127,13 +131,14 @@ export class SyncEngine {
         syncId,
         wslDistro: wsl.distro,
         wslHome: wsl.home,
+        fingerprints: Object.fromEntries(await fingerprintChildren(this.options.platform.windowsTargetPath)),
       };
       await writeSelectorConfig(this.options.platform.repositoryPath, config);
       configWritten = true;
 
       const warnings = await settleAll('Cleanup', drivers, 'cleanup');
       if (warnings.length === 0) await rm(this.journalPath, { force: true });
-      return { config, warnings };
+      return { config, warnings: [...recoveryWarnings, ...warnings] };
     } catch (error) {
       if (!configWritten && journalWritten) {
         const rollbackErrors = await settleAll('Rollback', drivers, 'rollback');

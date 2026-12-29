@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WindowsTargetDriver } from '../src/server/targets';
 
 const temporaryDirectories: string[] = [];
@@ -43,3 +43,32 @@ describe('WindowsTargetDriver', () => {
   });
 });
 
+
+const failRename = vi.hoisted(() => vi.fn(() => false));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...fs, rename: async (from: string, to: string) => {
+    if (path.basename(from) === 'writing-for-agents' && failRename()) {
+      throw Object.assign(new Error('EPERM: operation not permitted, rename ' + from + ' -> ' + to), { code: 'EPERM' });
+    }
+    return fs.rename(from, to);
+  }};
+});
+
+it('preserves unmoved skills after EPERM during backup', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'clankerskills-target-'));
+  temporaryDirectories.push(root);
+  const target = path.join(root, 'skills');
+  const names = ['first', 'writing-for-agents', 'zzz'];
+  for (const name of names) await mkdir(path.join(target, name), { recursive: true });
+  const driver = new WindowsTargetDriver(target, 'partial');
+  await driver.prepare(root, []);
+  failRename.mockReturnValue(true);
+  try {
+    await expect(driver.commit()).rejects.toThrow(/EPERM.*writing-for-agents.*backup/);
+    await driver.rollback();
+    expect((await readdir(target)).sort()).toEqual(names);
+  } finally {
+    failRename.mockReturnValue(false);
+  }
+});

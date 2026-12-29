@@ -68,4 +68,6 @@ export interface SelectorConfig {
   syncId: string;
   wslDistro: string;
   wslHome: string;
+  /** Contents of each active skill as last synced, by destination name. */
+  fingerprints?: Record<string, string>;
 }

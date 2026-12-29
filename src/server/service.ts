@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { discoverCatalog } from './catalog';
 import { loadSelectorConfig } from './config';
+import { withSyncLock } from './lock';
 import { listLocalDirectories, type PlatformServices, type WslTarget } from './platform';
 import { resolveSelection, sameResolvedSkills, sameStringSet } from '../shared/selection';
 import type { AppState, CatalogEntry, SyncResponse, TargetInfo } from '../shared/types';
@@ -21,7 +22,7 @@ export class AppService {
   async initialize(): Promise<void> {
     await mkdir(this.platform.repositoryPath, { recursive: true });
     try {
-      this.recoveryWarnings = await this.syncEngine.recover();
+      this.recoveryWarnings = await withSyncLock(this.platform.repositoryPath, () => this.syncEngine.recover());
     } catch (error) {
       this.recoveryError = (error as Error).message;
     }
@@ -30,7 +31,7 @@ export class AppService {
   async retryRecovery(): Promise<string[]> {
     if (this.syncing) throw Object.assign(new Error('Recovery is blocked while syncing.'), { statusCode: 409 });
     try {
-      const warnings = await this.syncEngine.recover();
+      const warnings = await withSyncLock(this.platform.repositoryPath, () => this.syncEngine.recover());
       this.recoveryError = undefined;
       this.recoveryWarnings = warnings;
       return warnings;
@@ -102,8 +103,8 @@ export class AppService {
     if (this.recoveryError) throw Object.assign(new Error('An interrupted sync must be recovered first.'), { statusCode: 409 });
     this.syncing = true;
     try {
-      const entries = await discoverCatalog(this.platform.repositoryPath);
-      const result = await this.syncEngine.sync(entries, selectedIds);
+      const result = await withSyncLock(this.platform.repositoryPath, async () =>
+        this.syncEngine.sync(await discoverCatalog(this.platform.repositoryPath), selectedIds));
       return {
         selectedEntries: result.config.selectedEntries,
         resolvedSkills: result.config.resolvedSkills,

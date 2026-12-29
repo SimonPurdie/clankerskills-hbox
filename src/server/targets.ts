@@ -19,16 +19,29 @@ async function moveChildren(source: string, destination: string): Promise<void> 
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
     throw error;
   }
-  for (const name of entries) await rename(path.join(source, name), path.join(destination, name));
+  for (const name of entries) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await rename(path.join(source, name), path.join(destination, name));
+        break;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (attempt >= 4 || (code !== 'EPERM' && code !== 'EBUSY')) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt));
+      }
+    }
+  }
 }
 
 export class WindowsTargetDriver implements SyncTargetDriver {
   private readonly parent: string;
   private readonly stage: string;
   private readonly backup: string;
+  private readonly installing: string;
 
   constructor(private readonly targetPath: string, syncId: string) {
     this.parent = path.dirname(targetPath);
+    this.installing = path.join(this.parent, `.clankerskills-${syncId}-installing`);
     this.stage = path.join(this.parent, `.clankerskills-${syncId}-stage`);
     this.backup = path.join(this.parent, `.clankerskills-${syncId}-backup`);
   }
@@ -36,6 +49,7 @@ export class WindowsTargetDriver implements SyncTargetDriver {
   async prepare(repositoryPath: string, skills: ResolvedSkill[]): Promise<void> {
     await mkdir(this.parent, { recursive: true });
     await mkdir(this.targetPath, { recursive: true });
+    await rm(this.installing, { recursive: true, force: true });
     await rm(this.stage, { recursive: true, force: true });
     await rm(this.backup, { recursive: true, force: true });
     await mkdir(this.stage);
@@ -52,6 +66,7 @@ export class WindowsTargetDriver implements SyncTargetDriver {
     await mkdir(this.backup);
     try {
       await moveChildren(this.targetPath, this.backup);
+      await mkdir(this.installing);
       await moveChildren(this.stage, this.targetPath);
     } catch (error) {
       await this.rollback();
@@ -67,7 +82,16 @@ export class WindowsTargetDriver implements SyncTargetDriver {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
         throw error;
       }
-      await rm(this.targetPath, { recursive: true, force: true });
+      // Only clear staged contents after every original was backed up.
+      // Remove the marker before restoring so recovery can resume mid-restore.
+      const installing = await stat(this.installing).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+        return undefined;
+      });
+      if (installing) {
+        await rm(this.targetPath, { recursive: true, force: true });
+        await rm(this.installing, { recursive: true });
+      }
       await mkdir(this.targetPath, { recursive: true });
       await moveChildren(this.backup, this.targetPath);
       await rm(this.backup, { recursive: true, force: true });
@@ -77,6 +101,7 @@ export class WindowsTargetDriver implements SyncTargetDriver {
   }
 
   async cleanup(): Promise<void> {
+    await rm(this.installing, { recursive: true, force: true });
     await rm(this.stage, { recursive: true, force: true });
     await rm(this.backup, { recursive: true, force: true });
   }
